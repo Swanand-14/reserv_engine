@@ -6,6 +6,10 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.resttestclient.TestRestTemplate;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
+import java.math.BigDecimal;
+import java.time.LocalDateTime;
+import java.util.UUID;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
@@ -64,6 +68,10 @@ public abstract class AbstractIntegrationTest {
         registry.add("spring.datasource.url", mysql::getJdbcUrl);
         registry.add("spring.datasource.username", mysql::getUsername);
         registry.add("spring.datasource.password", mysql::getPassword);
+        // jwt.secret has no default in application.properties (it comes from the
+        // JWT_SECRET env var in real environments). Tests use their own fixed,
+        // non-secret value.
+        registry.add("jwt.secret", () -> "test-only-jwt-secret-not-used-anywhere-else-0123456789");
     }
 
     @LocalServerPort
@@ -71,6 +79,37 @@ public abstract class AbstractIntegrationTest {
 
     @Autowired
     protected TestRestTemplate restTemplate;
+
+    @Autowired
+    private JdbcTemplate tierSeedJdbc;
+
+    /**
+     * Gives a raw-SQL-seeded ResourcePool an authoritative server-side price
+     * by attaching a real TicketTier (plus the minimal user/venue/hall/event/
+     * showtime chain its foreign keys require). Needed because the Engine now
+     * prices every Hold from TicketTier and refuses to sell an unpriced pool.
+     */
+    protected void seedTier(String poolId, BigDecimal unitPrice) {
+        String windowId = tierSeedJdbc.queryForObject(
+                "SELECT availability_window_id FROM resource_pool WHERE id = ?", String.class, poolId);
+        String userId = UUID.randomUUID().toString();
+        String venueId = UUID.randomUUID().toString();
+        String hallId = UUID.randomUUID().toString();
+        String eventId = UUID.randomUUID().toString();
+        String showtimeId = UUID.randomUUID().toString();
+        LocalDateTime now = LocalDateTime.now();
+
+        tierSeedJdbc.update("INSERT INTO users (id, email, password_hash, created_at, updated_at) VALUES (?, ?, 'x', ?, ?)",
+                userId, "tier-seed-" + userId + "@example.com", now, now);
+        tierSeedJdbc.update("INSERT INTO venues (id, manager_id, name) VALUES (?, ?, 'seed venue')", venueId, userId);
+        tierSeedJdbc.update("INSERT INTO halls (id, venue_id, name) VALUES (?, ?, 'seed hall')", hallId, venueId);
+        tierSeedJdbc.update("INSERT INTO events (id, organizer_id, title, lifecycle_status) VALUES (?, ?, 'seed event', 'PUBLISHED')",
+                eventId, userId);
+        tierSeedJdbc.update("INSERT INTO showtimes (id, event_id, hall_id, availability_window_id, start_time, end_time) VALUES (?, ?, ?, ?, ?, ?)",
+                showtimeId, eventId, hallId, windowId, now.plusDays(1), now.plusDays(1).plusHours(2));
+        tierSeedJdbc.update("INSERT INTO ticket_tiers (id, showtime_id, resource_pool_id, name, price) VALUES (?, ?, ?, 'seed tier', ?)",
+                UUID.randomUUID().toString(), showtimeId, poolId, unitPrice);
+    }
 
     protected String baseUrl() {
         return "http://localhost:" + port;

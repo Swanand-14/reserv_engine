@@ -7,7 +7,7 @@ services:
       - "3306:3306"
 
     environment:
-      MYSQL_ROOT_PASSWORD: root
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?set MYSQL_ROOT_PASSWORD in .env (see .env.example)}
       MYSQL_DATABASE: reserve_engine
 
     volumes:

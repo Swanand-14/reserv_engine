@@ -64,12 +64,12 @@ export function CheckoutPage() {
     setPaymentError(null);
     setPaying(true);
     try {
-      await attemptPayment(hold.holdId, hold.totalPrice, simulateSuccess);
+      await attemptPayment(hold.holdId, simulateSuccess);
       if (!simulateSuccess) {
         setPaymentError("Payment failed (simulated). Try again, or simulate success instead.");
         return;
       }
-      const reservation = await confirmReservation(hold.holdId, hold.lines);
+      const reservation = await confirmReservation(hold.holdId);
       navigate(`/reservations/${reservation.id}/confirmation`, {
         state: {
           reservation,

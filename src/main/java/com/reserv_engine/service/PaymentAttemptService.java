@@ -10,6 +10,7 @@ import com.reserv_engine.exception.ResourceConflictException;
 import com.reserv_engine.exception.ResourceNotFoundException;
 import com.reserv_engine.repository.HoldRepository;
 import com.reserv_engine.repository.PaymentAttemptRepository;
+import java.math.BigDecimal;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -39,6 +40,7 @@ public class PaymentAttemptService {
 
     private final PaymentAttemptRepository paymentAttemptRepository;
     private final HoldRepository holdRepository;
+    private final HoldPricingService holdPricingService;
 
     @Transactional
     public PaymentAttemptResponse attemptPayment(CreatePaymentAttemptRequest request) {
@@ -62,6 +64,13 @@ public class PaymentAttemptService {
                 .orElseThrow(() -> new ResourceNotFoundException("Hold not found: " + request.holdId()));
         var existing = paymentAttemptRepository.findByIdempotencyKey(request.idempotencyKey());
         if (existing.isPresent()) {
+            // An idempotency key resolves only to an attempt on THIS Hold. A key
+            // that belongs to another Hold's attempt is a client error, and
+            // must never echo that other attempt back.
+            if (!existing.get().getHoldId().equals(hold.getId())) {
+                throw new ResourceConflictException(
+                        "Idempotency key is already used for a different payment");
+            }
             return toResponse(existing.get());
         }
 
@@ -85,7 +94,11 @@ public class PaymentAttemptService {
                             "Hold already has a successful payment attempt: " + hold.getId());
                 });
 
-        PaymentAttempt attempt = new PaymentAttempt(hold.getId(), request.idempotencyKey(), request.amount());
+        // The amount is ALWAYS computed here from the Hold's own lines and the
+        // server-side price source. The client has no say in it.
+        BigDecimal amount = holdPricingService.price(hold).total();
+
+        PaymentAttempt attempt = new PaymentAttempt(hold.getId(), request.idempotencyKey(), amount);
 
         // Mock resolution — see CreatePaymentAttemptRequest.simulateSuccess
         // javadoc. A real gateway integration replaces this branch.

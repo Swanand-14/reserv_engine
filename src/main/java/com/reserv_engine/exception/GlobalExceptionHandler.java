@@ -1,11 +1,15 @@
 package com.reserv_engine.exception;
 
 import jakarta.servlet.http.HttpServletRequest;
-import org.springframework.dao.OptimisticLockingFailureException;
+
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.dao.ConcurrencyFailureException;
+
+
+
 
 import java.time.LocalDateTime;
 
@@ -31,9 +35,9 @@ public class GlobalExceptionHandler {
         return build(HttpStatus.BAD_REQUEST, ex.getMessage(), request);
     }
 
-    @ExceptionHandler(OptimisticLockingFailureException.class)
-    public ResponseEntity<ErrorResponse> handleOptimisticLockFailure(
-            OptimisticLockingFailureException ex, HttpServletRequest request) {
+    @ExceptionHandler(ConcurrencyFailureException.class)
+    public ResponseEntity<ErrorResponse> handleConcurrencyFailure(
+            ConcurrencyFailureException ex, HttpServletRequest request) {
         return build(HttpStatus.CONFLICT,
                 "This resource was just modified by another request — please retry.", request);
     }

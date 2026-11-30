@@ -60,6 +60,24 @@ class ConcurrentPaymentSuccessRaceTest extends AbstractIntegrationTest {
                 VALUES (?, ?, 'ACTIVE', ?, ?, ?, 0)
                 """, holdId, testHolderId,"payment-race-hold-" + holdId, createdAt, expiresAt);
 
+        // A Hold must have at least one priced line for the server to compute an amount.
+        String windowId = UUID.randomUUID().toString();
+        String poolId = UUID.randomUUID().toString();
+        jdbcTemplate.update("""
+                INSERT INTO availability_window (id, owner_id, start_time, end_time, created_at)
+                VALUES (?, 'test-owner', NOW(), NOW() + INTERVAL 1 DAY, NOW())
+                """, windowId);
+        jdbcTemplate.update("""
+                INSERT INTO resource_pool
+                    (id, availability_window_id, owner_id, pool_mode, total_capacity, remaining_capacity, version, created_at)
+                VALUES (?, ?, 'test-owner', 'COUNTER_BASED', 10, 9, 0, NOW())
+                """, poolId, windowId);
+        jdbcTemplate.update("""
+                INSERT INTO hold_line (id, hold_id, resource_pool_id, resource_unit_id, quantity)
+                VALUES (?, ?, ?, NULL, 1)
+                """, UUID.randomUUID().toString(), holdId, poolId);
+        seedTier(poolId, new java.math.BigDecimal("10.00"));
+
         return holdId;
     }
 
