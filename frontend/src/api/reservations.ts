@@ -1,5 +1,4 @@
 import { apiFetch } from "./client";
-import type { BookingHoldLine } from "./booking";
 
 // Matches com.reserv_engine.dto.ReservationResponse exactly — the Engine's
 // own raw shape (resourcePoolId/resourceUnitId, no seat labels). Only
@@ -19,16 +18,11 @@ export interface ReservationResponse {
   lines: ReservationLine[];
 }
 
-export function confirmReservation(
-  holdId: string,
-  lines: BookingHoldLine[]
-): Promise<ReservationResponse> {
+// Prices are never sent: the server computes and locks them itself.
+export function confirmReservation(holdId: string): Promise<ReservationResponse> {
   return apiFetch<ReservationResponse>("/api/v1/reservations/confirm", {
     method: "POST",
-    body: JSON.stringify({
-      holdId,
-      linePrices: lines.map((l) => ({ holdLineId: l.holdLineId, price: l.price })),
-    }),
+    body: JSON.stringify({ holdId }),
   });
 }
 

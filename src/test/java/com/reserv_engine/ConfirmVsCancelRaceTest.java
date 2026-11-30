@@ -84,6 +84,9 @@ class ConfirmVsCancelRaceTest extends AbstractIntegrationTest {
                 VALUES (?, ?, ?, 'SUCCESS', 10.00, NOW(), 0)
                 """, paymentId, holdId, "payment-" + holdId);
 
+        // Engine prices holds server-side from TicketTier; 10.00 matches the seeded SUCCESS payment.
+        seedTier(poolId, new java.math.BigDecimal("10.00"));
+
         return new SeededHold(poolId, holdId, holdLineId);
     }
 

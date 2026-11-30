@@ -4,9 +4,9 @@ import com.reserv_engine.core.domain.HoldStatus;
 import com.reserv_engine.core.domain.PaymentAttemptStatus;
 import com.reserv_engine.core.domain.ResourceUnitStatus;
 import com.reserv_engine.dto.ConfirmReservationRequest;
-import com.reserv_engine.dto.ConfirmReservationRequest.LinePriceRequest;
 import com.reserv_engine.entity.Hold;
 import com.reserv_engine.entity.HoldLine;
+import com.reserv_engine.entity.PaymentAttempt;
 import com.reserv_engine.entity.Reservation;
 import com.reserv_engine.entity.ReservationLine;
 import com.reserv_engine.entity.ResourceUnit;
@@ -21,8 +21,6 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
-import java.util.Map;
-import java.util.stream.Collectors;
 
 /**
  * [Engine] The actual transactional attempt to create a Reservation —
@@ -42,6 +40,7 @@ class ReservationWriteService {
     private final HoldRepository holdRepository;
     private final ReservationRepository reservationRepository;
     private final PaymentAttemptRepository paymentAttemptRepository;
+    private final HoldPricingService holdPricingService;
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public Reservation attemptCreate(ConfirmReservationRequest request) {
@@ -56,20 +55,25 @@ class ReservationWriteService {
             throw new ResourceConflictException("Hold has expired, cannot confirm: " + hold.getId());
         }
 
-        paymentAttemptRepository.findByHoldIdAndStatus(hold.getId(), PaymentAttemptStatus.SUCCESS)
+        PaymentAttempt paid = paymentAttemptRepository.findByHoldIdAndStatus(hold.getId(), PaymentAttemptStatus.SUCCESS)
                 .orElseThrow(() -> new ResourceConflictException(
                         "No successful payment attempt found for Hold, cannot confirm: " + hold.getId()));
 
-        Map<String, BigDecimal> pricesByHoldLineId = request.linePrices().stream()
-                .collect(Collectors.toMap(LinePriceRequest::holdLineId, LinePriceRequest::price));
+        // Prices are computed server-side — never taken from the request. The
+        // amount actually paid must equal the Hold's server-computed total, so
+        // what was charged and what gets locked onto the reservation lines
+        // can never diverge.
+        HoldPricingService.PricedHold priced = holdPricingService.price(hold);
+        if (paid.getAmount().compareTo(priced.total()) != 0) {
+            throw new ResourceConflictException(
+                    "Paid amount " + paid.getAmount() + " does not match Hold total " + priced.total()
+                            + ", cannot confirm: " + hold.getId());
+        }
 
         Reservation reservation = new Reservation(hold.getId(), hold.getHolderId());
 
         for (HoldLine line : hold.getHoldLines()) {
-            BigDecimal lockedPrice = pricesByHoldLineId.get(line.getId());
-            if (lockedPrice == null) {
-                throw new IllegalArgumentException("Missing price for hold line: " + line.getId());
-            }
+            BigDecimal lockedPrice = priced.lineTotalsByHoldLineId().get(line.getId());
             reservation.addReservationLine(buildReservationLine(reservation, line, lockedPrice));
         }
 
