@@ -58,6 +58,9 @@ public class PaymentAttempt {
     @Column(name = "amount", nullable = false, updatable = false, precision = 12, scale = 2)
     private BigDecimal amount;
 
+    @Column(name = "razorpay_order_id", length = 64)
+    private String razorpayOrderId;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;
 
@@ -80,6 +83,13 @@ public class PaymentAttempt {
                     "Cannot mark PaymentAttempt SUCCESS from status " + this.status);
         }
         this.status = PaymentAttemptStatus.SUCCESS;
+    }
+    public void attachRazorpayOrder(String orderId) {
+        if (this.razorpayOrderId != null) {
+            throw new IllegalStateException(
+                    "PaymentAttempt already has a Razorpay order: " + this.razorpayOrderId);
+        }
+        this.razorpayOrderId = orderId;
     }
 
     public void markFailed() {
