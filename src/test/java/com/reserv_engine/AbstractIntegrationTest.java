@@ -72,6 +72,8 @@ public abstract class AbstractIntegrationTest {
         // JWT_SECRET env var in real environments). Tests use their own fixed,
         // non-secret value.
         registry.add("jwt.secret", () -> "test-only-jwt-secret-not-used-anywhere-else-0123456789");
+        registry.add("razorpay.key-id", () -> "rzp_test_dummykeyid");
+        registry.add("razorpay.key-secret", () -> "dummy-key-secret-for-tests");
     }
 
     @LocalServerPort
@@ -110,6 +112,39 @@ public abstract class AbstractIntegrationTest {
         tierSeedJdbc.update("INSERT INTO ticket_tiers (id, showtime_id, resource_pool_id, name, price) VALUES (?, ?, ?, 'seed tier', ?)",
                 UUID.randomUUID().toString(), showtimeId, poolId, unitPrice);
     }
+
+    protected String seedHold(String holderId, BigDecimal priceOrNull, boolean expired) {
+        String windowId = UUID.randomUUID().toString();
+        String poolId = UUID.randomUUID().toString();
+        String holdId = UUID.randomUUID().toString();
+        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime createdAt = expired ? now.minusHours(2) : now;
+        LocalDateTime expiresAt = expired ? now.minusHours(1) : now.plusHours(1);
+
+        tierSeedJdbc.update("""
+            INSERT INTO availability_window (id, owner_id, start_time, end_time, created_at)
+            VALUES (?, 'test-owner', NOW(), NOW() + INTERVAL 1 DAY, NOW())
+            """, windowId);
+        tierSeedJdbc.update("""
+            INSERT INTO resource_pool
+                (id, availability_window_id, owner_id, pool_mode, total_capacity, remaining_capacity, version, created_at)
+            VALUES (?, ?, 'test-owner', 'COUNTER_BASED', 10, 9, 0, NOW())
+            """, poolId, windowId);
+        tierSeedJdbc.update("""
+            INSERT INTO hold (id, holder_id, status, idempotency_key, created_at, expires_at, version)
+            VALUES (?, ?, 'ACTIVE', ?, ?, ?, 0)
+            """, holdId, holderId, "seed-hold-" + holdId, createdAt, expiresAt);
+        tierSeedJdbc.update("""
+            INSERT INTO hold_line (id, hold_id, resource_pool_id, resource_unit_id, quantity)
+            VALUES (?, ?, ?, NULL, 1)
+            """, UUID.randomUUID().toString(), holdId, poolId);
+        if (priceOrNull != null) {
+            seedTier(poolId, priceOrNull);
+        }
+        return holdId;
+    }
+
+
 
     protected String baseUrl() {
         return "http://localhost:" + port;
