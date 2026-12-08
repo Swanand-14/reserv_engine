@@ -61,6 +61,9 @@ public class PaymentAttempt {
     @Column(name = "razorpay_order_id", length = 64)
     private String razorpayOrderId;
 
+    @Column(name = "razorpay_payment_id", length = 64)
+    private String razorpayPaymentId;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;
 

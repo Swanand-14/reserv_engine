@@ -10,6 +10,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestClientResponseException;
+import com.fasterxml.jackson.annotation.JsonProperty;
 
 import java.net.http.HttpClient;
 import java.time.Duration;
@@ -21,6 +22,14 @@ public class RazorpayClient {
 
     @JsonIgnoreProperties(ignoreUnknown = true)
     public record RazorpayOrder(String id, long amount, String currency, String status) {}
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record RazorpayPayment(
+            String id,
+            @JsonProperty("order_id") String orderId,
+            long amount,
+            String currency,
+            String status) {
+    }
 
     private final RestClient restClient;
     private final boolean configured;
@@ -71,6 +80,31 @@ public class RazorpayClient {
         } catch (RestClientException e) {
             log.warn("Razorpay order creation failed: {}", e.toString());
             throw new PaymentGatewayException("Could not reach Razorpay to create the order", e);
+        }
+    }
+
+    public RazorpayPayment fetchPayment(String paymentId) {
+        if (!configured) {
+            throw new PaymentGatewayException(
+                    "Payments are not configured (missing Razorpay credentials)");
+        }
+        try {
+            RazorpayPayment payment = restClient.get()
+                    .uri("/payments/{id}", paymentId)
+                    .retrieve()
+                    .body(RazorpayPayment.class);
+            if (payment == null || payment.id() == null || payment.id().isBlank()) {
+                throw new PaymentGatewayException("Razorpay returned an invalid payment response");
+            }
+            return payment;
+        } catch (RestClientResponseException e) {
+            log.warn("Razorpay payment fetch rejected: status={} body={}",
+                    e.getStatusCode(), e.getResponseBodyAsString());
+            throw new PaymentGatewayException(
+                    "Razorpay rejected the payment lookup (HTTP " + e.getStatusCode().value() + ")", e);
+        } catch (RestClientException e) {
+            log.warn("Razorpay payment fetch failed: {}", e.toString());
+            throw new PaymentGatewayException("Could not reach Razorpay to check the payment", e);
         }
     }
 }
