@@ -74,6 +74,7 @@ public abstract class AbstractIntegrationTest {
         registry.add("jwt.secret", () -> "test-only-jwt-secret-not-used-anywhere-else-0123456789");
         registry.add("razorpay.key-id", () -> "rzp_test_dummykeyid");
         registry.add("razorpay.key-secret", () -> "dummy-key-secret-for-tests");
+        registry.add("razorpay.webhook-secret", () -> "dummy-webhook-secret-for-tests");
     }
 
     @LocalServerPort

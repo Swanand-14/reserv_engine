@@ -94,7 +94,7 @@ public class RazorpayPaymentService {
                 CURRENCY);
     }
 
-    private static long toPaise(BigDecimal amount) {
+    static long toPaise(BigDecimal amount) {
         return amount.movePointRight(2).longValueExact();
     }
     public String holdIdForOrder(String orderId) {
